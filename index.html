@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <title>Golden Path — Torito Runner</title>
+  <style>
+    :root { --gold:#f6b91c; --cream:#fff8dc; --ink:#172b25; --green:#315c48; }
+    * { box-sizing:border-box; }
+    html,body { width:100%; height:100%; margin:0; overflow:hidden; background:#9ad0c2; font-family:Georgia,"Times New Roman",serif; }
+    canvas { display:block; width:100%; height:100%; }
+    #hud { position:fixed; inset:0; pointer-events:none; z-index:5; }
+    .brand { position:absolute; top:20px; left:24px; color:var(--cream); text-shadow:0 3px 12px rgba(0,0,0,.22); }
+    .brand b { display:block; font-size:20px; letter-spacing:.24em; }
+    .brand span { display:block; margin-top:2px; font-size:11px; letter-spacing:.38em; text-transform:uppercase; opacity:.8; }
+    #stats { position:absolute; top:18px; right:20px; display:flex; gap:9px; }
+    .pill { height:50px; min-width:92px; border:1px solid rgba(255,255,255,.42); border-radius:25px; background:rgba(35,73,59,.68); backdrop-filter:blur(10px); color:white; display:flex; align-items:center; justify-content:center; gap:9px; box-shadow:0 8px 25px rgba(23,43,37,.16); }
+    .coin-dot { width:20px; height:20px; border:3px solid #ffe98d; border-radius:50%; background:var(--gold); box-shadow:0 0 12px #ffc928; }
+    .stat-text { font-family:Arial,sans-serif; font-size:16px; font-weight:800; }
+    #timer { min-width:72px; }
+    #panel { position:absolute; left:50%; top:50%; transform:translate(-50%, -50%) scale(.96); width:min(420px, calc(100% - 36px)); border:1px solid rgba(255,255,255,.5); border-radius:28px; padding:34px 34px 30px; text-align:center; color:var(--cream); background:rgba(36,78,61,.88); backdrop-filter:blur(16px); box-shadow:0 24px 70px rgba(22,48,39,.32); opacity:0; pointer-events:none; transition:.25s ease; }
+    #panel.show { opacity:1; transform:translate(-50%, -50%) scale(1); pointer-events:auto; }
+    #panel h1 { margin:0 0 8px; font-size:44px; line-height:.95; }
+    #panel p { margin:0 0 22px; color:#e9eddd; font:14px Arial,sans-serif; }
+    #panel button { border:0; border-radius:999px; background:var(--gold); color:#26382f; height:54px; padding:0 28px; font:800 13px Arial,sans-serif; letter-spacing:.15em; text-transform:uppercase; cursor:pointer; box-shadow:0 8px 24px rgba(246,185,28,.24); }
+    #prompt { position:absolute; bottom:21px; left:50%; transform:translateX(-50%); color:white; font:700 11px Arial,sans-serif; letter-spacing:.12em; text-transform:uppercase; text-shadow:0 2px 7px rgba(0,0,0,.35); opacity:.82; }
+    #touch { display:none; position:absolute; inset:auto 18px 20px; justify-content:space-between; pointer-events:none; }
+    .touch-group { display:flex; gap:10px; }
+    .touch-btn { width:68px; height:68px; border:1px solid rgba(255,255,255,.5); border-radius:50%; background:rgba(31,66,53,.55); backdrop-filter:blur(8px); color:white; font:24px Arial,sans-serif; pointer-events:auto; touch-action:none; box-shadow:0 8px 20px rgba(23,43,37,.15); }
+    .jump { border-radius:22px; background:rgba(246,185,28,.78); color:#26382f; }
+    @media (pointer:coarse), (max-width:760px) { #touch { display:flex; } #prompt { display:none; } .brand { top:14px; left:15px; } .brand b { font-size:15px; } #stats { top:12px; right:12px; } .pill { height:44px; min-width:78px; } #timer { min-width:62px; } }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="brand"><b>GOLDEN PATH</b><span>Torito Runner</span></div>
+    <div id="stats">
+      <div class="pill"><div class="coin-dot"></div><div class="stat-text"><span id="coins">0</span>/<span id="total">10</span></div></div>
+      <div class="pill" id="timer"><div class="stat-text" id="time">0:30</div></div>
+    </div>
+    <div id="panel"><h1 id="title">Golden trail</h1><p id="message">Recoge todas las monedas antes de que acabe el tiempo.</p><button id="action">Comenzar</button></div>
+    <div id="prompt">WASD / flechas para moverse · Espacio para saltar</div>
+    <div id="touch">
+      <div class="touch-group"><button class="touch-btn" data-key="ArrowLeft">‹</button><button class="touch-btn" data-key="ArrowRight">›</button></div>
+      <button class="touch-btn jump" data-key="Space">↑</button>
+    </div>
+  </div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x91c9bf); scene.fog=new THREE.Fog(0x91c9bf,24,72);
+const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,200); camera.position.set(0,10,17);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.outputColorSpace=THREE.SRGBColorSpace; document.body.prepend(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xfff7cf,0x557c68,2));
+const sun=new THREE.DirectionalLight(0xfff2bb,3); sun.position.set(-12,20,10); sun.castShadow=true; sun.shadow.mapSize.set(1024,1024); sun.shadow.camera.left=sun.shadow.camera.bottom=-18; sun.shadow.camera.right=sun.shadow.camera.top=18; scene.add(sun);
+
+const mat=(c,r=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const platforms=[];
+function box(x,y,z,w,h,d,c){ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c)); m.position.set(x,y,z); m.receiveShadow=true; m.castShadow=true; scene.add(m); platforms.push({x,z,w,d,y:y+h/2}); return m; }
+// island base and floating path
+box(0,-.55,0,20,.8,34,0x78945e); box(0,-.1,10,7,.7,6,0x94a96d); box(-5,-.1,4,5,.7,5,0x94a96d); box(5,-.1,1,5,.7,5,0x94a96d); box(-2,-.1,-5,6,.7,5,0x94a96d); box(6,-.1,-9,5,.7,5,0x94a96d); box(-5,-.1,-12,7,.7,5,0x94a96d);
+// edge stones
+for(let i=-8;i<=8;i+=2){ const s=new THREE.Mesh(new THREE.DodecahedronGeometry(.55,0),mat(i%4?0x617e5d:0x6c895c)); s.position.set(i,-.18,16+(i%3)*.18); s.scale.y=.55; s.castShadow=true; scene.add(s); }
+// cacti / trees
+function tree(x,z,s=1){ const g=new THREE.Group(); const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.12*s,.18*s,1.4*s,7),mat(0x765840)); trunk.position.y=.65*s; trunk.castShadow=true; g.add(trunk); const crown=new THREE.Mesh(new THREE.ConeGeometry(.9*s,2*s,7),mat(0x3d6b46)); crown.position.y=2*s; crown.castShadow=true; g.add(crown); g.position.set(x,0,z); scene.add(g); }
+[[-8,-3,1],[8,6,.85],[-8,12,.8],[8,-14,.9],[-11,-13,1.1],[10,13,.7]].forEach(v=>tree(...v));
+
+// bull
+const bull=new THREE.Group();
+const skin=mat(0x6c4b37), white=mat(0xf1dfbe);
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.72,1.15,8,12),skin); body.rotation.z=Math.PI/2; body.position.y=1.25; body.castShadow=true; bull.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.68,16,12),white); head.scale.set(.9,.82,1); head.position.set(.95,1.65,.1); head.castShadow=true; bull.add(head);
+const muzzle=new THREE.Mesh(new THREE.SphereGeometry(.32,12,8),mat(0xdcae82)); muzzle.position.set(1.48,1.48,.1); muzzle.scale.z=1.1; bull.add(muzzle);
+for(const z of [-.45,.45]){ const horn=new THREE.Mesh(new THREE.ConeGeometry(.13,.85,8),mat(0xf4dda9)); horn.position.set(.55,2.15,z); horn.rotation.z=-.55; horn.rotation.x=z*.12; bull.add(horn); }
+for(const z of [-.55,.55]){ const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.18,.55,5,8),skin); leg.position.set(z<0?-0.55:-0.55,0.55,z); leg.castShadow=true; bull.add(leg); }
+scene.add(bull);
+
+const coins=[];
+const coinPositions=[[1,1.25,10],[-5,1.25,4],[5,1.25,1],[-2,1.25,-5],[6,1.25,-9],[-5,1.25,-12],[0,1.25,13],[3,1.25,6],[-7,1.25,-2],[8,1.25,-13]];
+for(const [x,y,z] of coinPositions){ const g=new THREE.Group(); const coin=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.09,24),mat(0xffc72c,.25)); coin.rotation.z=Math.PI/2; coin.castShadow=true; g.add(coin); const ring=new THREE.Mesh(new THREE.TorusGeometry(.43,.035,8,24),mat(0xffe47a,.2)); ring.rotation.y=Math.PI/2; g.add(ring); g.position.set(x,y,z); scene.add(g); coins.push(g); }
+
+let keys={}, velocityY=0, onGround=false, collected=0, running=false, time=30, last=performance.now(), clockStart=0;
+const startPos=new THREE.Vector3(0,0,13);
+bull.position.copy(startPos);
+function reset(){ bull.position.copy(startPos); bull.rotation.set(0,0,0); velocityY=0; collected=0; time=30; running=true; clockStart=performance.now(); coins.forEach((c,i)=>c.visible=true); document.getElementById('coins').textContent='0'; document.getElementById('panel').classList.remove('show'); }
+
+const panel=document.getElementById('panel'), title=document.getElementById('title'), message=document.getElementById('message'), action=document.getElementById('action');
+function end(won){ running=false; title.textContent=won?'¡Camino dorado!':'Se acabó el tiempo'; message.textContent=won?'Recogiste todas las monedas.':'Reintenta y llega a todas las monedas.'; action.textContent=won?'Jugar otra vez':'Reintentar'; panel.classList.add('show'); }
+action.onclick=reset;
+
+addEventListener('keydown',e=>{ keys[e.code]=true; if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventEvent?.(); if(e.code==='Space'&&!running&&panel.classList.contains('show'))reset(); });
+addEventListener('keyup',e=>keys[e.code]=false);
+document.querySelectorAll('[data-key]').forEach(b=>{ const code=b.dataset.key==='ArrowLeft'?'ArrowLeft':b.dataset.key==='ArrowRight'?'ArrowRight':'Space'; const on=e=>{e.preventDefault();keys[code]=true}; const off=e=>{e.preventDefault();keys[code]=false}; b.addEventListener('pointerdown',on); b.addEventListener('pointerup',off); b.addEventListener('pointerleave',off); });
+
+document.getElementById('total').textContent=coinPositions.length;
+
+function animate(now){ requestAnimationFrame(animate); const dt=Math.min((now-last)/1000,.033); last=now;
+  if(running){
+    time=Math.max(0,30-(now-clockStart)/1000); document.getElementById('time').textContent='0:'+String(Math.ceil(time)).padStart(2,'0');
+    if(time<=0)end(false);
+    const speed=5.2*dt; let dx=0,dz=0;
+    if(keys.KeyA||keys.ArrowLeft)dx-=speed; if(keys.KeyD||keys.ArrowRight)dx+=speed; if(keys.KeyW||keys.ArrowUp)dz-=speed; if(keys.KeyS||keys.ArrowDown)dz+=speed;
+    if(dx&&dz){dx*=.707;dz*=.707;} bull.position.x+=dx; bull.position.z+=dz;
+    if(dx||dz)bull.rotation.y=THREE.MathUtils.lerp(bull.rotation.y,Math.atan2(dx,dz),.18);
+    if((keys.Space||keys.KeyJ)&&onGround){velocityY=7.2;onGround=false;}
+    velocityY-=18*dt; bull.position.y+=velocityY*dt;
+    let top=-.95; for(const p of platforms){ if(Math.abs(bull.position.x-p.x)<=p.w/2+.35&&Math.abs(bull.position.z-p.z)<=p.d/2+.35&&bull.position.y<=p.y+.15&&bull.position.y>=p.y-.8)top=p.y; }
+    if(bull.position.y<=top){bull.position.y=top;velocityY=0;onGround=true;} else onGround=false;
+    if(Math.abs(bull.position.x)>12||Math.abs(bull.position.z)>17||bull.position.y<-3)bull.position.copy(startPos);
+    coins.forEach(c=>{ if(!c.visible)return; c.rotation.y+=dt*2.2; c.position.y+=Math.sin(now*.004+c.position.x)*dt*.18; if(c.position.distanceTo(bull.position)<1.05){c.visible=false;collected++;document.getElementById('coins').textContent=collected;if(collected===coins.length)end(true);} });
+  }
+  coins.forEach(c=>{ if(c.visible)c.rotation.y+=dt*.8; });
+  const target=new THREE.Vector3(bull.position.x,4.6,bull.position.z+10); camera.position.lerp(target,.035); camera.lookAt(bull.position.x,1,bull.position.z-1);
+  renderer.render(scene,camera);
+}
+requestAnimationFrame(animate);
+
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body>
+</html>
